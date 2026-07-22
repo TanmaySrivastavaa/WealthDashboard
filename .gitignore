@@ -1,0 +1,25 @@
+# Never commit real financial data or personal documents to this repo.
+Bank Statements/
+Insurance Policies/
+Income Tax/
+Mutual Fund Central/
+ICICI Pru ULIP/
+Wealth Dashboard Data.xlsx
+networth_history.csv
+.parse_cache/
+*.JPG
+*.jpg
+*.jpeg
+*.png
+!screenshots/*.png
+!assets/*.png
+# Extra safety net: never let raw, uncropped screen captures be committed,
+# even if a future `git add -A` sweeps the screenshots folder.
+screenshots/Screenshot*.png
+
+__pycache__/
+*.pyc
+.DS_Store
+*.zip
+*_dashboard.html
+!architecture.html

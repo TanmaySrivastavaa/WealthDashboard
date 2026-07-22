@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%2215%22%20fill%3D%22%23246BFE%22/%3E%3Ctext%20x%3D%2216%22%20y%3D%2221.5%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20Helvetica%2C%20sans-serif%22%20font-size%3D%2215%22%20font-weight%3D%22700%22%20fill%3D%22%23ffffff%22%3E%E2%82%B9%3C/text%3E%3C/svg%3E">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture &amp; Data Flow</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --ink: #172033;
+      --muted: #64748b;
+      --line: #d9dee8;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.5; }
+    header { position: relative; padding: 20px 28px; color: white; }
+    header h1 { margin: 0 0 6px; font-size: 26px; }
+    header p { margin: 0; font-size: 13px; }
+    header .nav-links { position: absolute; top: 16px; right: 28px; display: flex; gap: 8px; flex-wrap: wrap; max-width: 58%; justify-content: flex-end; }
+    header .nav-links a { display: inline-block; color: white; font-size: 13px; font-weight: 700; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 6px; padding: 5px 9px; background: rgba(255, 255, 255, 0.14); }
+    main { width: min(1480px, calc(100vw - 32px)); margin: 18px auto 60px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 22px 26px; margin-bottom: 20px; }
+    .panel h2 { margin: 0 0 14px; font-size: 19px; }
+    .panel p { margin: 0 0 10px; font-size: 14px; }
+    .panel p:last-child { margin-bottom: 0; }
+    .panel .footnote { color: var(--muted); font-size: 12px; margin-top: 16px; }
+    code { background: #eef2f7; border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+    [data-theme="dark"] code { background: #131b2b; }
+
+    .flow-grid { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr; gap: 4px; align-items: start; }
+    .flow-col h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .flow-arrow { display: flex; align-items: center; justify-content: center; color: var(--line); font-size: 24px; padding-top: 40px; }
+    .flow-item { border: 1px solid var(--line); border-left: 4px solid var(--flow-colour, #64748b); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 12.5px; background: var(--panel); }
+    .flow-item strong { display: block; font-size: 12.5px; }
+    .flow-item span { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .flow-col.dashboards .flow-item { font-weight: 700; }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 14px 20px; margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--line); }
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 700; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dot-colour, #64748b); flex-shrink: 0; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { background: #eef2f7; color: var(--muted); font-size: 11px; text-transform: uppercase; font-weight: 700; }
+    [data-theme="dark"] th { background: #131b2b !important; }
+    td.dashboard-cell { border-left: 4px solid var(--flow-colour, #64748b); font-weight: 700; }
+    td.mono { font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px; }
+
+    @media (max-width: 980px) {
+      .flow-grid { grid-template-columns: 1fr; }
+      .flow-arrow { display: none; }
+      header .nav-links { position: static; margin-top: 10px; max-width: 100%; justify-content: flex-start; }
+    }
+  
+    /* Shared app icon (see APP_ICON_SVG in app.py) shown inline before each
+       dashboard's <h1> title. Sized off the heading's own font-size so it
+       scales consistently across the different h1 sizes used per template. */
+    .app-icon {
+      display: inline-block;
+      width: 1.15em;
+      height: 1.15em;
+      min-height: 0;
+      vertical-align: -0.2em;
+      margin-right: 0.35em;
+      flex-shrink: 0;
+    }
+    /* --- Shared header: same blue-gradient hero look as the Home
+       dashboard on every other dashboard (overrides each template's own
+       older photo-background header, which sat earlier in this same
+       <style> block and loses the cascade tie here by source order). */
+    header:not(.hero) {
+      position: relative;
+      background: linear-gradient(120deg, #1d2c5e, #246bfe);
+      border-bottom: none;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      max-width: min(1480px, calc(100vw - 32px));
+      margin: 20px auto 0;
+      padding: 20px 26px;
+    }
+    header:not(.hero) h1 { margin: 0 0 6px; font-size: 26px; }
+    header:not(.hero) p { margin: 0; color: rgba(255, 255, 255, 0.85); font-size: 13px; }
+    /* --- Shared polish: mobile layout, dark mode, privacy mode --- */
+    .polish-toggles { position: fixed; right: 14px; bottom: 14px; z-index: 999; display: flex; gap: 8px; }
+    .polish-toggles button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: var(--shadow); }
+    [data-theme="dark"] { --bg: #0f1522; --panel: #1a2233; --ink: #e6ecf7; --muted: #93a1b8; --line: #2c3850; --shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+    [data-theme="dark"] body { background: var(--bg); color: var(--ink); }
+    [data-theme="dark"] select, [data-theme="dark"] input { background: #131b2b; color: var(--ink); border-color: var(--line); }
+    [data-theme="dark"] th { background: #131b2b !important; color: #93a1b8 !important; }
+    [data-theme="dark"] tr:hover td, [data-theme="dark"] tbody tr:hover, [data-theme="dark"] tbody tr:hover td { background: #222e47 !important; }
+    [data-theme="dark"] .total-row td { background: #222e47 !important; }
+    [data-theme="dark"] #taxCalculationTable tr.row-blue td { background: #172c47 !important; }
+    [data-theme="dark"] #taxCalculationTable tr.row-amber td { background: #3a2b10 !important; }
+    [data-theme="dark"] #taxCalculationTable tr.row-green td { background: #123626 !important; }
+    [data-theme="dark"] #taxCalculationTable tr.row-purple td { background: #2b2247 !important; }
+    [data-theme="dark"] #taxCalculationTable tr.row-payable td { background: #401b1b !important; color: #ff9e93 !important; }
+    /* Concentration-warning rows (demat single-stock, MFC fund/AMC) use a
+       light amber background hard-coded for light mode; in dark mode that
+       leaves light-on-light text, so give them a dark amber background with
+       explicit light text instead. */
+    [data-theme="dark"] tr.risk-flag td { background: #3a2b10 !important; color: #fbbf24 !important; }
+    [data-theme="dark"] tr.risk-flag td:first-child { border-left-color: #d97706 !important; }
+    /* Chart value labels (e.g. ULIP Fund Value Trend) paint a white 3px
+       halo behind the text so it stays readable over gridlines/other
+       series on a light chart background - in dark mode that halo is
+       still pure white against the dark panel, making every label look
+       like a blurry white blob. Switch the halo to match the dark chart
+       background instead so it recedes rather than glows. */
+    [data-theme="dark"] text.value-label-halo { stroke: #131b2b; }
+    /* Wealth dashboard's sticky toolbar/KPI bar (.sticky-summary) is the
+       only one of these dashboards that pins itself while scrolling, and
+       its translucent background is hardcoded to light-mode's --bg
+       (rgba(246,247,249,0.96)) so it never adapted for dark mode - leaving
+       a washed-out light sheen over the cards underneath. Same alpha, dark
+       --bg equivalent instead. */
+    [data-theme="dark"] .sticky-summary { background: rgba(15, 21, 34, 0.96); }
+    [data-theme="dark"] svg rect[fill="#f8fafc"] { fill: #131b2b; }
+    [data-theme="dark"] svg line[stroke="#e2e8f0"] { stroke: #2c3850; }
+    [data-theme="dark"] svg text[fill="#64748b"] { fill: #93a1b8; }
+    [data-theme="dark"] svg text[fill="#334155"] { fill: #c3cede; }
+    [data-theme="dark"] svg text[fill="#0f172a"] { fill: #e6ecf7; }
+    [data-theme="dark"] svg text[fill="#172033"] { fill: #e6ecf7; }
+    [data-theme="dark"] svg text[fill="#b45309"] { fill: #fbbf24; }
+    [data-theme="dark"] svg line[stroke="#d97706"] { stroke: #fbbf24; }
+    [data-theme="dark"] svg rect[fill="#ffffff"] { fill: #1a2233; }
+    body.privacy .kpi strong, body.privacy .kpi small, body.privacy svg text, body.privacy tbody td { filter: blur(7px); }
+    .pager { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 10px; }
+    .pager button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 6px 14px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .pager button:disabled { opacity: 0.4; cursor: default; }
+    .pager span { color: var(--muted); font-size: 12px; font-weight: 700; }
+    .generated-note { position: fixed; left: 14px; bottom: 14px; z-index: 998; font-size: 11px; font-weight: 700; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; box-shadow: var(--shadow); }
+    .generated-note.stale { color: #b7791f; border-color: #b7791f; }
+    .export-btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .export-btn:hover { border-color: var(--accent, #246bfe); color: var(--accent, #246bfe); }
+    @media print {
+      .polish-toggles, .generated-note, .nav-links, .filters, .toolbar select, .toolbar input, .table-tools input, .pager, .export-btn { display: none !important; }
+      html, [data-theme="dark"] { --bg: #ffffff; --panel: #ffffff; --ink: #172033; --muted: #64748b; --line: #d9dee8; --shadow: none; }
+      body { background: white !important; color: #172033 !important; }
+      .panel, .kpi, .section { box-shadow: none !important; border: 1px solid #ccc !important; break-inside: avoid; }
+      .table-wrap { overflow: visible !important; max-height: none !important; }
+    }
+    @media (max-width: 860px) {
+      main, .wrap, .page { padding-left: 10px; padding-right: 10px; }
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+      .grid { grid-template-columns: 1fr !important; }
+      .grid .panel { grid-column: auto !important; }
+      .toolbar, .filters { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; flex-wrap: wrap; }
+      header h1, .header h1 { font-size: 20px; }
+      .nav-links { flex-wrap: wrap; }
+      .table-wrap { overflow-x: auto; }
+    }
+  </style>
+</head>
+<body data-generated="2026-07-18T17:29:58">
+<script>
+// Runs before the dashboard script: wraps Intl money formatters so the
+// Lakh/Crore display toggle (bottom-right) applies everywhere.
+window.__wdMoney = function (base) {
+  return { format: function (value) {
+    if (localStorage.getItem("wd-numfmt") !== "lakhcr") return base.format(value);
+    var n = Number(value) || 0;
+    var a = Math.abs(n);
+    var s = n < 0 ? "-" : "";
+    if (a >= 1e7) return s + "\u20B9" + (a / 1e7).toFixed(2) + " Cr";
+    if (a >= 1e5) return s + "\u20B9" + (a / 1e5).toFixed(2) + " L";
+    return base.format(n);
+  } };
+};
+</script>
+  <header>
+    <h1><svg class="app-icon" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#246BFE"/><text x="16" y="21.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#ffffff">₹</text></svg>Architecture &amp; Data Flow</h1>
+    <p>Where each dashboard's numbers come from, and how to refresh them.</p>
+    <div class="nav-links">
+      <a href="home_dashboard.html">Home</a>
+      <a href="wealth_dashboard.html">Wealth</a>
+      <a href="mfc_dashboard.html">Mutual Fund</a>
+      <a href="ulip_dashboard.html">ULIP</a>
+      <a href="insurance_dashboard.html">Insurance</a>
+      <a href="tax_dashboard.html">Income Tax</a>
+      <a href="bank_dashboard.html">Spend Analytics</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>Overview</h2>
+      <p>This project turns a handful of Excel workbooks, PDFs, and statement files into seven self-contained HTML dashboards. Every dashboard is generated - none of the .html files are hand-edited; they're always a fresh snapshot of whatever's currently in the source files below.</p>
+      <p>To refresh everything after editing <code>Wealth Dashboard Data.xlsx</code> or dropping in new statements, run <code>Update Dashboard.bat</code> (or <code>python app.py</code>). A few sources are cached from the web or a separate export step and need their own refresh first - see "Keeping data fresh" below.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Data Flow</h2>
+      <div class="flow-grid">
+        <div class="flow-col">
+          <h3>Refresh scripts<br>(run as needed, before Update Dashboard)</h3>
+          <div class="flow-item" style="--flow-colour:#19A974"><strong>update_mf_navs.py</strong><span>Update MF NAVs.bat</span></div>
+          <div class="flow-item" style="--flow-colour:#246BFE"><strong>update_gold_price.py</strong><span>Update Gold Price.bat</span></div>
+          <div class="flow-item" style="--flow-colour:#19A974"><strong>update_demat_prices.py</strong><span>Update Equity.bat</span></div>
+          <div class="flow-item" style="--flow-colour:#19A974"><strong>import_cas_downloads.py</strong><span>Import CAS.bat</span></div>
+        </div>
+        <div class="flow-arrow">&rarr;</div>
+        <div class="flow-col">
+          <h3>Source files</h3>
+          <div class="flow-item" style="--flow-colour:#246BFE"><strong>Wealth Dashboard Data.xlsx</strong><span>Investment, Jewellery, Jewellery Details, Insurance Surrender Values</span></div>
+          <div class="flow-item" style="--flow-colour:#246BFE"><strong>Live Gold Price.xlsx</strong><span>Mutual Fund Central/</span></div>
+          <div class="flow-item" style="--flow-colour:#246BFE"><strong>networth_history.csv</strong><span>project root</span></div>
+          <div class="flow-item" style="--flow-colour:#19A974"><strong>MFC/CAS/*.pdf, *.xlsx</strong><span>transaction history per person</span></div>
+          <div class="flow-item" style="--flow-colour:#19A974"><strong>MFC/DEMAT/Demat Holding List.xlsx</strong><span>equity holdings</span></div>
+          <div class="flow-item" style="--flow-colour:#19A974"><strong>NAV History.json, Live NAV Data.xlsx, Scheme Code Map.xlsx</strong><span>Mutual Fund Central/</span></div>
+          <div class="flow-item" style="--flow-colour:#19A974"><strong>Mutual Fund Benchmarking Index.xlsx</strong><span>Mutual Fund Central/</span></div>
+          <div class="flow-item" style="--flow-colour:#FFB020"><strong>ICICI Pru ULIP/*.pdf</strong><span>yearly consolidated statements</span></div>
+          <div class="flow-item" style="--flow-colour:#FFB020"><strong>ULIP Premium paid dates.xlsx</strong><span>ICICI Pru ULIP/</span></div>
+          <div class="flow-item" style="--flow-colour:#D14343"><strong>Insurance Policies/*.pdf</strong><span>scanned policy documents</span></div>
+          <div class="flow-item" style="--flow-colour:#7C3AED"><strong>Income Tax/**/*.xlsx</strong><span>Capital Gains Statements, per FY</span></div>
+          <div class="flow-item" style="--flow-colour:#7C3AED"><strong>Template for Tax calculation.xlsx</strong><span>Income Tax/</span></div>
+          <div class="flow-item" style="--flow-colour:#0891B2"><strong>Bank Statements/*.xlsx</strong><span>bank account statements</span></div>
+          <div class="flow-item" style="--flow-colour:#0891B2"><strong>Credit Card Statements/*</strong><span>CSV / PDF / XLSX per card</span></div>
+        </div>
+        <div class="flow-arrow">&rarr;</div>
+        <div class="flow-col">
+          <h3>app.py builders</h3>
+          <div class="flow-item" style="--flow-colour:#246BFE"><strong>build_payload()</strong><span>+ build_investment_trend()</span></div>
+          <div class="flow-item" style="--flow-colour:#19A974"><strong>build_mfc_payload()</strong></div>
+          <div class="flow-item" style="--flow-colour:#FFB020"><strong>build_ulip_payload()</strong></div>
+          <div class="flow-item" style="--flow-colour:#D14343"><strong>build_insurance_payload()</strong></div>
+          <div class="flow-item" style="--flow-colour:#7C3AED"><strong>build_tax_payload()</strong></div>
+          <div class="flow-item" style="--flow-colour:#0891B2"><strong>build_bank_payload()</strong><span>+ build_credit_card_payload()</span></div>
+          <div class="flow-item" style="--flow-colour:#64748B"><strong>build_home_payload()</strong><span>combines all six above</span></div>
+        </div>
+        <div class="flow-arrow">&rarr;</div>
+        <div class="flow-col dashboards">
+          <h3>Dashboards</h3>
+          <div class="flow-item" style="--flow-colour:#246BFE"><strong>wealth_dashboard.html</strong><span>Wealth Analytics</span></div>
+          <div class="flow-item" style="--flow-colour:#19A974"><strong>mfc_dashboard.html</strong><span>Mutual Fund Analytics</span></div>
+          <div class="flow-item" style="--flow-colour:#FFB020"><strong>ulip_dashboard.html</strong><span>ULIP Details</span></div>
+          <div class="flow-item" style="--flow-colour:#D14343"><strong>insurance_dashboard.html</strong><span>Insurance</span></div>
+          <div class="flow-item" style="--flow-colour:#7C3AED"><strong>tax_dashboard.html</strong><span>Income Tax</span></div>
+          <div class="flow-item" style="--flow-colour:#0891B2"><strong>bank_dashboard.html</strong><span>Spend Analytics</span></div>
+          <div class="flow-item" style="--flow-colour:#64748B"><strong>home_dashboard.html</strong><span>Family Wealth Overview</span></div>
+        </div>
+      </div>
+      <div class="legend">
+        <div class="legend-item"><span class="legend-dot" style="--dot-colour:#246BFE"></span>Wealth</div>
+        <div class="legend-item"><span class="legend-dot" style="--dot-colour:#19A974"></span>Mutual Fund</div>
+        <div class="legend-item"><span class="legend-dot" style="--dot-colour:#FFB020"></span>ULIP</div>
+        <div class="legend-item"><span class="legend-dot" style="--dot-colour:#D14343"></span>Insurance</div>
+        <div class="legend-item"><span class="legend-dot" style="--dot-colour:#7C3AED"></span>Income Tax</div>
+        <div class="legend-item"><span class="legend-dot" style="--dot-colour:#0891B2"></span>Spend Analytics</div>
+        <div class="legend-item"><span class="legend-dot" style="--dot-colour:#64748B"></span>Home (combines all)</div>
+      </div>
+      <p class="footnote">Two cross-links this simplified view doesn't draw: Wealth's Investment Trend chart reuses Mutual Fund's and ULIP's already-computed figures (build_investment_trend()), and Insurance reuses ULIP's statement data for its ULIP rows. Colour marks which dashboard a box primarily belongs to, not every place it's read.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Dashboard Reference</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Dashboard</th><th>Output file</th><th>Built by</th><th>Reads from</th></tr></thead>
+          <tbody>
+            <tr><td class="dashboard-cell" style="--flow-colour:#246BFE">Wealth Analytics</td><td class="mono">wealth_dashboard.html</td><td class="mono">build_payload()</td><td>Wealth Dashboard Data.xlsx (Investment Sheet, Jewellery, Jewellery Details, Insurance Surrender Values); Mutual Fund Central/Live Gold Price.xlsx; ICICI Pru ULIP/*.pdf; networth_history.csv; plus Mutual Fund and ULIP computed data for the Investment Trend chart</td></tr>
+            <tr><td class="dashboard-cell" style="--flow-colour:#19A974">Mutual Fund Analytics</td><td class="mono">mfc_dashboard.html</td><td class="mono">build_mfc_payload()</td><td>Mutual Fund Central/CAS/*.pdf, *.xlsx; DEMAT/Demat Holding List.xlsx; NAV History.json; Live NAV Data.xlsx; Scheme Code Map.xlsx; Mutual Fund Benchmarking Index.xlsx</td></tr>
+            <tr><td class="dashboard-cell" style="--flow-colour:#FFB020">ULIP Details</td><td class="mono">ulip_dashboard.html</td><td class="mono">build_ulip_payload()</td><td>ICICI Pru ULIP/*.pdf; ICICI Pru ULIP/ULIP Premium paid dates.xlsx</td></tr>
+            <tr><td class="dashboard-cell" style="--flow-colour:#D14343">Insurance</td><td class="mono">insurance_dashboard.html</td><td class="mono">build_insurance_payload()</td><td>Wealth Dashboard Data.xlsx (Investment Sheet rows of Type ULIP / Life Insurance / Health Insurance / Car Insurance; Insurance Surrender Values); Insurance Policies/*.pdf; ICICI Pru ULIP/*.pdf (reused for ULIP rows)</td></tr>
+            <tr><td class="dashboard-cell" style="--flow-colour:#7C3AED">Income Tax</td><td class="mono">tax_dashboard.html</td><td class="mono">build_tax_payload()</td><td>Income Tax/**/*.xlsx (Capital Gains Statements, one per financial year, in per-FY subfolders); Income Tax/Template for Tax calculation.xlsx</td></tr>
+            <tr><td class="dashboard-cell" style="--flow-colour:#0891B2">Spend Analytics</td><td class="mono">bank_dashboard.html</td><td class="mono">build_bank_payload()<br>build_credit_card_payload()</td><td>Bank Statements/*.xlsx; Bank Statements/Credit Card Statements/*.csv, *.pdf, *.xlsx</td></tr>
+            <tr><td class="dashboard-cell" style="--flow-colour:#64748B">Home / Family Wealth Overview</td><td class="mono">home_dashboard.html</td><td class="mono">build_home_payload()</td><td>No files of its own - combines the six payloads above</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Keeping Data Fresh</h2>
+      <p>These run independently of <code>Update Dashboard.bat</code> - they refresh cached data that app.py then reads, so run them first if you want the freshest live prices before rebuilding.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Script</th><th>Batch file</th><th>What it does</th><th>Writes to</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">update_mf_navs.py</td><td class="mono">Update MF NAVs.bat</td><td>Fetches the latest NAV plus historical daily series from mfapi.in for every fund in Scheme Code Map.xlsx</td><td>Mutual Fund Central/Live NAV Data.xlsx, NAV History.json, Scheme Code Map.xlsx</td></tr>
+            <tr><td class="mono">update_gold_price.py</td><td class="mono">Update Gold Price.bat</td><td>Fetches the live gold/silver spot price</td><td>Mutual Fund Central/Live Gold Price.xlsx</td></tr>
+            <tr><td class="mono">update_demat_prices.py</td><td class="mono">Update Equity.bat</td><td>Fetches live prices for demat equity holdings</td><td>Mutual Fund Central/DEMAT/Demat Holding List.xlsx</td></tr>
+            <tr><td class="mono">import_cas_downloads.py</td><td class="mono">Import CAS.bat</td><td>Copies freshly downloaded MF Central Consolidated Account Statements (from your Downloads folder) into the project, one file per family member</td><td>Mutual Fund Central/CAS/*.xlsx</td></tr>
+            <tr><td class="mono">app.py</td><td class="mono">Update Dashboard.bat</td><td>Reads everything above and regenerates all seven dashboards</td><td>All *_dashboard.html files</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="footnote">Tip: <code>Update All Prices.bat</code> runs update_mf_navs.py, update_demat_prices.py, and update_gold_price.py in sequence, so you don't have to run each one separately.</p>
+    </section>
+  </main>
+<script>
+(function () {
+  // Shared CSV export, available to every dashboard as window.wdExportCsv.
+  // columns may be plain strings (row[column] is used verbatim) or
+  // {key, label} objects (row[key] is exported under the header label) -
+  // both patterns are already used across the dashboards' own "columns"
+  // arrays, so callers can just pass whichever they already have.
+  window.wdExportCsv = function (filename, columns, rows) {
+    function escapeCsv(value) {
+      var text = value === null || value === undefined ? "" : String(value);
+      if (/[",\n]/.test(text)) {
+        text = '"' + text.replace(/"/g, '""') + '"';
+      }
+      return text;
+    }
+    var header = columns.map(function (c) { return escapeCsv(c && c.label !== undefined ? c.label : c); }).join(",");
+    var lines = rows.map(function (row) {
+      return columns.map(function (c) {
+        var key = c && c.key !== undefined ? c.key : c;
+        return escapeCsv(row[key]);
+      }).join(",");
+    });
+    var csv = [header].concat(lines).join("\r\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  var root = document.documentElement;
+  if (localStorage.getItem("wd-theme") === "dark") root.setAttribute("data-theme", "dark");
+  if (localStorage.getItem("wd-privacy") === "1") document.body.classList.add("privacy");
+  var wrap = document.createElement("div");
+  wrap.className = "polish-toggles";
+  var themeButton = document.createElement("button");
+  var privacyButton = document.createElement("button");
+  function sync() {
+    themeButton.textContent = root.getAttribute("data-theme") === "dark" ? "Light mode" : "Dark mode";
+    privacyButton.textContent = document.body.classList.contains("privacy") ? "Show values" : "Privacy";
+  }
+  themeButton.addEventListener("click", function () {
+    var dark = root.getAttribute("data-theme") === "dark";
+    if (dark) root.removeAttribute("data-theme"); else root.setAttribute("data-theme", "dark");
+    localStorage.setItem("wd-theme", dark ? "light" : "dark");
+    sync();
+  });
+  privacyButton.addEventListener("click", function () {
+    document.body.classList.toggle("privacy");
+    localStorage.setItem("wd-privacy", document.body.classList.contains("privacy") ? "1" : "0");
+    sync();
+  });
+  var formatButton = document.createElement("button");
+  formatButton.textContent = localStorage.getItem("wd-numfmt") === "lakhcr" ? "\u20B9 Standard" : "\u20B9 Lakh/Cr";
+  formatButton.addEventListener("click", function () {
+    localStorage.setItem("wd-numfmt", localStorage.getItem("wd-numfmt") === "lakhcr" ? "standard" : "lakhcr");
+    location.reload();
+  });
+  wrap.appendChild(themeButton);
+  wrap.appendChild(privacyButton);
+  wrap.appendChild(formatButton);
+  document.body.appendChild(wrap);
+  sync();
+
+  // Generation timestamp + stale-data hint (bottom-left).
+  var generatedRaw = document.body.getAttribute("data-generated");
+  if (generatedRaw) {
+    var generatedAt = new Date(generatedRaw);
+    if (!isNaN(generatedAt.getTime())) {
+      var note = document.createElement("div");
+      note.className = "generated-note";
+      var ageDays = (Date.now() - generatedAt.getTime()) / 86400000;
+      note.textContent = "Data generated " + generatedAt.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      if (ageDays > 7) {
+        note.textContent += " - may be stale, rerun Update Dashboard";
+        note.className += " stale";
+      }
+      document.body.appendChild(note);
+    }
+  }
+
+  // Person/account filter carries across dashboards via localStorage.
+  var personSelect = document.getElementById("accountFilter") || document.getElementById("personFilter");
+  if (personSelect) {
+    var savedPerson = localStorage.getItem("wd-person");
+    if (savedPerson && savedPerson !== personSelect.value) {
+      var exists = Array.prototype.some.call(personSelect.options, function (option) { return option.value === savedPerson; });
+      if (exists) {
+        personSelect.value = savedPerson;
+        personSelect.dispatchEvent(new Event("change"));
+      }
+    }
+    personSelect.addEventListener("change", function () {
+      localStorage.setItem("wd-person", personSelect.value);
+    });
+  }
+})();
+</script>
+</body>
+</html>
